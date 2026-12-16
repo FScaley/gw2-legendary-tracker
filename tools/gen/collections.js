@@ -6,7 +6,7 @@
 // Hand fixes do not go here: define the part in DATA.parts (it wins), or add DATA.parts[ach].bitsExtra.
 const { loadData, api, apiIds, ask, wikiRaw, writeBlock, saveCache } = require('./lib');
 
-const DATA = loadData({ without: ['collections', 'vendorreqs', 'skins'] });
+const { DATA, LEGENDARIES } = loadData({ without: ['collections', 'vendorreqs', 'skins'], ret: '{ DATA, LEGENDARIES }' });
 const items = {}, priced = {};
 async function loadItems(ids) {
   ids = [...new Set(ids)].filter(i => i && !items[i]);
@@ -143,7 +143,8 @@ const loose = v => Array.isArray(v) ? '[' + v.map(loose).join(', ') + ']'
 (async () => {
   for (const c of (await api('/v2/currencies?ids=all')) || []) { currencies[c.id] = c; curByName[c.name.toLowerCase()] = c; }
   curByName['coin'] = currencies[1]; curByName['karma'] = currencies[2];
-  const achParts = Object.entries(DATA.parts).filter(([, p]) => p.ach);
+  // achievements the legendaries generator wrote bring their own pieces
+  const achParts = Object.entries(DATA.parts).filter(([n, p]) => p.ach && LEGENDARIES.parts[n] !== p);
   const defs = Object.fromEntries((await apiIds('/v2/achievements', achParts.map(([, p]) => p.ach))).map(a => [a.id, a]));
   const bitsOut = {};
   for (const [pname, p] of achParts) {

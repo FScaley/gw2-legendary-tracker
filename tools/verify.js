@@ -14,11 +14,13 @@ for (const h of DATA.hunter) if (!DATA.targets.find(t => t.key === h.target)) co
 for (const r of DATA.recs) for (const k of r.targets) if (!DATA.targets.find(t => t.key === k)) console.log('rec bad target', k);
 const get = async u => (await fetch('https://api.guildwars2.com' + u)).json();
 (async () => {
-  const items = Object.entries(P).filter(([, p]) => p.id);
+  const items = Object.entries(P).filter(([, p]) => p.id && !p.noapi);   // noapi: old collection pieces the API does not list
+  // a second item with the same name carries its rarity or class in brackets
+  const bare = n => n.replace(/ \((ascended|exotic|legendary|rare|basic|fine|masterwork|light|medium|heavy)\)$/, '');
   const ids = [...new Set(items.map(([, p]) => p.id))];
   const api = {};
   for (let i = 0; i < ids.length; i += 200) for (const x of await get('/v2/items?ids=' + ids.slice(i, i + 200).join(','))) api[x.id] = x.name;
-  console.log("items checked", items.length, "api", Object.keys(api).length); for (const [n, p] of items) if (api[p.id] !== n) console.log('ITEM', p.id, 'data:', JSON.stringify(n), 'api:', JSON.stringify(api[p.id]));
+  console.log("items checked", items.length, "api", Object.keys(api).length); for (const [n, p] of items) if (api[p.id] !== n && api[p.id] !== bare(n)) console.log('ITEM', p.id, 'data:', JSON.stringify(n), 'api:', JSON.stringify(api[p.id]));
   const cur = Object.fromEntries((await get('/v2/currencies?ids=all')).map(c => [c.id, c.name]));
   for (const [n, p] of Object.entries(P)) if (p.cur && cur[p.cur] !== n) console.log('CUR', p.cur, n, 'api:', cur[p.cur]);
   for (const t of DATA.targets) for (const g of t.gates) if (g.cur && cur[g.cur] !== g.label) console.log('GATE cur', g.cur, g.label, 'api:', cur[g.cur]);
@@ -30,9 +32,9 @@ const get = async u => (await fetch('https://api.guildwars2.com' + u)).json();
   const mc = await get('/v2/mapchests'); const dc = await get('/v2/dailycrafting');
   for (const t of DATA.daily) if (t.auto && t.auto.t === 'mapchest' && !mc.includes(t.auto.id)) console.log('MAPCHEST bad', t.auto.id);
   for (const t of DATA.daily) if (t.auto && t.auto.t === 'crafts') for (const id of t.auto.ids) if (!dc.includes(id)) console.log('CRAFT bad', id); for (const t of DATA.daily.concat(DATA.weekly)) { if (!DATA.groups.find(g => g.id === t.group)) console.log('GROUP bad', t.id); if (t.sched && !DATA.schedules[t.sched]) console.log('SCHED bad', t.id); }
-  const wl = await get('/v2/wizardsvault/listings?ids=' + DATA.vault.map(v => v.listing).join(','));
-  const wi = Object.fromEntries((await get('/v2/items?ids=' + wl.map(l => l.item_id).join(','))).map(x => [x.id, x.name]));
-  for (const v of DATA.vault) { const l = wl.find(x => x.id === v.listing); console.log('VAULT', v.listing, v.name, '=>', l && wi[l.item_id], l && l.cost); }
+  // listing numbers change every season; a product that is not sold this season is only reported, not a problem
+  const wl = await get('/v2/wizardsvault/listings?ids=all');
+  for (const v of DATA.vault) { const l = wl.find(x => x.item_id === v.item); console.log('vault', v.item, v.name, '=>', l ? l.cost + ' AA' : 'not sold this season'); }
   for (const c of [463, 472]) { const cat = await get('/v2/achievements/categories/' + c); console.log('cat', c, cat.name, cat.achievements.length); }
   const mast = Object.fromEntries((await get('/v2/masteries?ids=all')).map(m => [m.id, m]));
   for (const m of DATA.masteries || []) { const d = mast[m.track]; if (!d || !d.levels[m.level]) console.log('MASTERY bad', m.track, m.level); }

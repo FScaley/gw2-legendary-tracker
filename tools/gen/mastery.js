@@ -4,6 +4,9 @@
 // Writes the MASTERY_OBJECTIVES block of index.html: { metaAchId: [achId, ...] }.
 const { loadData, api, apiIds, achTable, writeBlock } = require('./lib');
 
+// objectives the wiki's table links without an id
+const EXTRA = { 5790: [5960] };
+
 (async () => {
   const DATA = loadData({ without: ['mastery'] });
   const achIds = [...new Set(Object.values(DATA.parts).filter(p => p.ach).map(p => p.ach).concat(DATA.hunter.map(h => h.ach)))];
@@ -26,6 +29,8 @@ const { loadData, api, apiIds, achTable, writeBlock } = require('./lib');
       const inCat = await apiIds('/v2/achievements', cat.achievements);
       for (const n of names) { const a = inCat.find(d => d.name === n); if (a) ids.push(a.id); else { console.log('UNRESOLVED objective', m.name, '->', n); process.exitCode = 1; } }
     }
+    ids.push(...(EXTRA[m.id] || []));
+    if (!ids.length) { console.log('no objectives on the wiki, the page uses the category:', m.id, m.name); continue; }
     const need = m.tiers[m.tiers.length - 1].count;
     if (ids.length < need) { console.log('SHORT', m.name, ids.length, '<', need); process.exitCode = 1; }
     out[m.id] = [...new Set(ids)].sort((a, b) => a - b);

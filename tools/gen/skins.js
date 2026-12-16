@@ -8,9 +8,9 @@ const { loadData, apiIds, writeBlock } = require('./lib');
   // only collection pieces: a skin unlock fills a collection part, but an ingredient (a weapon forged into another one)
   // is used up, so its unlocked skin says nothing about owning it
   const pieces = new Set();
-  for (const p of Object.values(DATA.parts)) {
+  for (const [n, p] of Object.entries(DATA.parts)) {
     for (const b of p.bits || []) pieces.add(b[0]);
-    if (!p.id && !p.ach && !p.cur) for (const [c] of p.in || []) pieces.add(c);   // collections the API lacks (e.g. Forge Guard's Armor Collection)
+    if (p.skins || (!p.id && !p.ach && !p.cur && n !== 'Obsidian Set')) for (const [c] of p.in || []) pieces.add(c);   // collections the API lacks (e.g. Forge Guard's Armor Collection)
   }
   const roots = new Set(DATA.targets.map(t => t.root));
   const byId = {};

@@ -1,7 +1,7 @@
 // Vendor requirements: for every part bought from a vendor, the wiki's "Has requirement" on that vendor's offer
 // (an achievement, a mastery level, a renown heart, "obtained once"). Writes the VENDOR_REQS block of index.html.
 // A requirement the page cannot map stops the run: add it to MAP below (ach / mast / first / name).
-const { loadData, ask, writeBlock, saveCache } = require('./lib');
+const { loadData, wikiAsk, writeBlock, saveCache } = require('./lib');
 
 const MAP = {
   "A Star to Guide Us (achievements)#achievement4359": { ach: 4359, name: '"A Star to Guide Us" Mastery' },
@@ -21,17 +21,18 @@ const loose = v => Array.isArray(v) ? '[' + v.map(loose).join(', ') + ']'
   const DATA = loadData({ without: ['vendorreqs'] });
   const out = {};
   let unmapped = 0;
-  for (const [name, p] of Object.entries(DATA.parts)) {
-    if (!/^Vendor: /.test(p.src || '')) continue;
-    const vendor = p.src.replace(/^Vendor: /, '').replace(/ \(.*$/, '').replace(/;.*$/, '').trim();
-    const j = await ask(`[[Sells item::${name}]]|?Has requirement|?Located in|limit=50`);
-    const res = j && j.query && j.query.results && !Array.isArray(j.query.results) ? Object.entries(j.query.results) : [];
-    const mine = res.filter(([k]) => k.split('#')[0] === vendor).map(([, v]) => v.printouts['Has requirement'] || []);
+  const PRE = /^(Vendor|Satıcı): /, list = Object.entries(DATA.parts).filter(([, p]) => PRE.test(p.src || '')), offers = {};
+  for (const [s, p] of await wikiAsk('Sells item', list.map(([n]) => n), ['Sells item', 'Has requirement'])) for (const x of p['Sells item'] || []) (offers[x.fulltext] = offers[x.fulltext] || []).push([s, p['Has requirement'] || []]);
+  for (const [name, p] of list) {
+    // "Satıcı: " parts come from legendaries.js, which already writes the requirement into the note: only achievements and masteries matter here
+    const noted = p.src.startsWith('Satıcı'), vendor = p.src.replace(PRE, '').replace(/ \(.*$/, '').replace(/;.*$/, '').trim();
+    const mine = (offers[name] || []).filter(([k]) => (noted ? k.split('#')[0].split('/')[0] : k.split('#')[0]) === vendor).map(([, v]) => v);
     // a requirement counts only when every offer of the chosen vendor has one
     if (!mine.length || !mine.every(r => r.length)) continue;
     const reqs = [];
     for (const r of [...new Set(mine.flat())]) {
       if (MAP[r]) reqs.push(MAP[r]);
+      else if (noted) continue;
       else if (HEART.test(r)) reqs.push({ name: 'heart bitmiş olmalı: ' + r.match(HEART)[1] });
       else { console.log('UNMAPPED requirement', JSON.stringify(r), 'for', name); unmapped++; }
     }

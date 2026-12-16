@@ -17,6 +17,7 @@ const EMPTY = {
   mastery: 'const MASTERY_OBJECTIVES = {};',
   skins: 'const PART_SKINS = {};',
   achinfo: 'const ACH_INFO = {};',
+  legendaries: 'const LEGENDARIES = { parts: {}, sets: {}, sheets: {} };',
 };
 // DATA as the page sees it (with the generated blocks applied); without: block names to load empty
 function loadData({ without = [], ret = 'DATA' } = {}) {
@@ -69,6 +70,49 @@ async function wikiRaw(title) {
   throw new Error(`wiki failed (${last}): ${title}`);
 }
 
+// --- batched wiki access (api.php): 50 pages or 12 subjects per request instead of one each
+async function wikiPost(params) {
+  const key = 'POST ' + JSON.stringify(params);
+  if (cacheFile && cache[key] !== undefined) return cache[key];
+  let last = '';
+  for (let i = 0; i < 5; i++) {
+    try {
+      const r = await fetch('https://wiki.guildwars2.com/api.php', { method: 'POST', headers: { ...UA.headers, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ format: 'json', ...params }) });
+      if (r.ok) { const j = await r.json(); if (!j.error) return cache[key] = j; last = JSON.stringify(j.error).slice(0, 200); }
+      else last = 'HTTP ' + r.status;
+    } catch (e) { last = e.message; }
+    await sleep(1500 * (i + 1));
+  }
+  throw new Error(`wiki failed (${last}): ${key.slice(0, 160)}`);
+}
+// titles -> Map(title as asked -> { title, raw }) with redirects followed; a page that does not exist has raw null
+async function wikiPages(titles) {
+  const out = new Map(), todo = [...new Set(titles)];
+  for (let i = 0; i < todo.length; i += 50) {
+    const b = todo.slice(i, i + 50);
+    const j = await wikiPost({ action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', redirects: '1', formatversion: '2', titles: b.join('|') });
+    const to = {}, raw = {};
+    for (const x of [...(j.query.normalized || []), ...(j.query.redirects || [])]) to[x.from] = x.to;
+    for (const p of j.query.pages) raw[p.title] = p.revisions ? p.revisions[0].slots.main.content : null;
+    for (const n of b) { let t = n; for (let k = 0; k < 5 && to[t]; k++) t = to[t]; out.set(n, { title: t, raw: raw[t] == null ? null : raw[t] }); }
+  }
+  return out;
+}
+// semantic query over many values: [[prop::a||b||c]] -> [[subject, printouts]]
+async function wikiAsk(prop, values, printouts, per = 12) {
+  const out = [], todo = [...new Set(values)];
+  for (let i = 0; i < todo.length; i += per) {
+    const b = todo.slice(i, i + per);
+    for (let off = 0; ;) {
+      const j = await wikiPost({ action: 'ask', query: `[[${prop}::${b.join('||')}]]|${printouts.map(p => '?' + p).join('|')}|limit=500|offset=${off}` });
+      const R = j.query && j.query.results;
+      if (R && !Array.isArray(R)) for (const [s, v] of Object.entries(R)) out.push([s, v.printouts]);
+      if (j['query-continue-offset']) off = j['query-continue-offset']; else break;
+    }
+  }
+  return out;
+}
+
 // the wiki page whose achievement table lists achievement id (a category's "<name> (achievements)" page, or "<name>")
 async function achTable(catName, id) {
   for (const t of [catName + ' (achievements)', catName]) {
@@ -107,4 +151,4 @@ function writeBlock(name, body) {
 }
 const js = v => JSON.stringify(v, null, 0).replace(/,"/g, ', "').replace(/":/g, '": ');
 
-module.exports = { readIndex, loadData, api, apiIds, ask, wikiRaw, achTable, achRow, writeBlock, js, sleep, saveCache };
+module.exports = { wikiPages, wikiAsk, readIndex, loadData, api, apiIds, ask, wikiRaw, achTable, achRow, writeBlock, js, sleep, saveCache };

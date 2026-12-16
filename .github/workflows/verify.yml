@@ -22,6 +22,9 @@ jobs:
       - name: Check IDs against the GW2 API
         run: node tools/verify.js | tee verify.log
         shell: bash -o pipefail {0}
+      - name: Check that every legendary is covered and no branch of a tree stops early
+        run: node tools/completeness.js | tee -a verify.log
+        shell: bash -o pipefail {0}
       # the GW2 Wiki refuses GitHub's servers: only the API-only generator can run here (the wiki-based ones run locally)
       - name: Check the generated skins block against the API
         if: github.event_name != 'push'
@@ -33,6 +36,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           title="Data check failed"
-          body="$(printf 'The weekly data check found data that no longer matches the GW2 API or the wiki (IDs, or a generated block: run the script it names).\n\nRun: %s/%s/actions/runs/%s\n\n```\n%s\n```' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$(grep -vE '^(VAULT|cat|items checked|main script|[0-9]+ )' verify.log | head -60)")"
+          body="$(printf 'The weekly data check found data that no longer matches the GW2 API or the wiki (IDs, or a generated block: run the script it names).\n\nRun: %s/%s/actions/runs/%s\n\n```\n%s\n```' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$(grep -vE '^(vault|cat|items checked|main script|[0-9]+ )' verify.log | head -60)")"
           existing="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')"
           if [ -n "$existing" ]; then gh issue comment "$existing" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
