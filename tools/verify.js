@@ -16,7 +16,7 @@ const get = async u => (await fetch('https://api.guildwars2.com' + u)).json();
 (async () => {
   const items = Object.entries(P).filter(([, p]) => p.id && !p.noapi);   // noapi: old collection pieces the API does not list
   // a second item with the same name carries its rarity or class in brackets
-  const bare = n => n.replace(/ \((ascended|exotic|legendary|rare|basic|fine|masterwork|light|medium|heavy)\)$/, '');
+  const bare = n => n.replace(/ \((ascended|exotic|legendary|rare|basic|fine|masterwork|light|medium|heavy|\d+)\)$/, '');
   const ids = [...new Set(items.map(([, p]) => p.id))];
   const api = {};
   for (let i = 0; i < ids.length; i += 200) for (const x of await get('/v2/items?ids=' + ids.slice(i, i + 200).join(','))) api[x.id] = x.name;

@@ -10,6 +10,17 @@ const armorSet = (set, root, look, looks) => ({ set, root, match: it => it.type 
 const weaponSet = (set, root, test) => ({ set, root, match: it => it.type === 'Weapon' && test(it.name), key: it => it.details.type.toLowerCase(), name: it => `${WEAPON[it.details.type]} (${it.name})`, order: it => Object.keys(WEAPON).indexOf(it.details.type) });
 const GEN2 = ['Eureka', 'Shooshadoo', 'The HMS Divinity', 'Flames of War', 'Sharur', 'The Shining Blade', 'Claw of the Khan-Ur', 'The Binding of Ipos', 'Verdarach', 'Xiuquatl', 'Pharus', 'Exordium'];
 
+// armor tiers (wiki: Triumphant Hero's armor, Mistforged Triumphant Hero's armor, Mistforged Glorious Hero's armor)
+const WVW1 = "Triumphant Armor Box: WvW'de Triumphant Armor Reward Track'in (ya da WvW Exclusives) son ödülü, tur başına bir parça. Skin hesapta açıksa gerekmez";
+const ticket = slot => [['WvW Skirmish Claim Ticket', { Coat: 350, Leggings: 260 }[slot] || 175], ['Memory of Battle', 250]];
+const TIERS = [
+  { set: 'wvw', of: [
+    { re: /Mistforged/, prev: n => n.replace(/^(Sublime )?Mistforged /, ''), paid: ticket, firstSrc: WVW1, note: 'WvW rütbe 500', src: "Skirmish Supervisor'dan exotic sürümü yeter; o görünümü zaten yapıyorsan ya da skin açıksa gerekmez" },
+    { re: /^Triumphant/, prev: n => n, paid: 'first', firstSrc: WVW1 } ] },
+  { set: 'pvp', of: [{ re: /^Mistforged/, prev: n => RULE_ARDENT[n.replace(/^Mistforged Glorious Hero's /, '')], note: 'PvP rütbe 100', src: "Aynı slotun Ardent Glorious (ya da Glorious Hero's) skini açık olmalı; skin açıksa gerekmez" }] },
+];
+const RULE_ARDENT = new Proxy({}, { get: (_, piece) => 'Ardent Glorious ' + piece });
+
 // The 18 ascended "Glorious Hero's" pieces, "Grandmaster ... Mark" recipes and so on: patterns are tried on "<Rarity> <name>"
 module.exports = {
   // not targets of their own: a notice; the two Ancora and the three Selachimorpha come out of one container (extraRoots)
@@ -79,6 +90,114 @@ module.exports = {
     'Curious Mursaat Remnants': { end: 'event', src: "Bava Nisos event'leri (1-2, grup event'leri 2-4)" },
     'Inscribed Shard': { end: 'event', src: "Domain of Kourna: event'ler ve toplanan malzemeler; Local Response haftalığı" },
     'Branded Mass': { end: 'event', src: "Thunderhead Peaks: event'ler ve toplanan malzemeler; Local Response haftalığı" },
+    // --- collection pieces made from materials the collection does not list
+    'Catalytic Converter': { in: [["Blademaster's Core", 1], ["Axemaster's Core", 1], ["Stavemaster's Core", 1], ["Mordremoth's Core", 1], ['Incomplete Catalytic Converter', 1], ['Vision Crystal', 1]], src: "Decayed Hive'ın (Tangled Depths) altındaki gizli laboratuvarda Ancient Power Core ile birleştirilir" },
+    'Chaotic Magics': { in: [['Crystallized Magic', 1], ['Force of the Searing', 1], ['Ectoplasmic Vapor', 1], ['Ley-Line Hub Radiation', 1]], src: 'Dördü çantadayken Crystallized Magic çift tıklanır' },
+    'Transcendent Energy': { in: [['Charged Dwarven Spell Trap', 1], ['Energized Soul Battery Fragment', 1], ['Case of Corrupted Crystalline Phials', 1], ['Chaotic Magics', 1]], src: "Malchor's Leap'te Metal Forest hero point'inde birleştirilir" },
+    'Alchemical Catalyst': { in: [['Concentrated Volatile Substance', 1], ['Ichor Alkahest', 1], ['Arachnid Venom Decanter', 1], ['Concentrated Maguuma Bacteria', 1]], src: "Timberline Falls'ta Atlalli'nin yanındaki Alchemy Mixing Table'da birleştirilir" },
+    'Tormented Aurillium': { in: [['Polished Aurillium', 1]], src: 'Polished Aurillium, Twisted Castle (Stronghold of the Faithful) sırasında kullanılır' },
+    'Spirit Strings': { in: [['Itzel Spirit Poison', 1]], src: 'Itzel Spirit Poison, Keep Construct yenilirken kullanılır' },
+    'Spirit Weave': { in: [['Energized Spirit Thread', 5]], src: '5 Energized Spirit Thread birleştirilir' },
+    'Energized Spirit Thread': { in: [['Spirit Thread', 1]], src: 'Spirit Thread, Tangled Depths chak gerent yenilince ley enerjisiyle doldurulur' },
+    'Spirit Thread': { end: 'drop', tg: true, src: 'Gorseval the Multifarious (Spirit Vale): haftada 1' },
+    'Feed Herring to Your Raven Chick': { in: [['Herring', 1]], src: "Queensdale'de Fisher Travis'ten alınan balık Raven Chick'e verilir" },
+    'Feed Roe to Your Raven Chick': { in: [['Salmon Roe', 1]], src: "Queensdale'de Fisherman Will'den alınan balık yumurtası Raven Chick'e verilir" },
+    ...Object.fromEntries([['Notes on Claw Care', 'Tiger Scratching Post'], ['Notes on Exercise', 'Tiger Gym'], ['Notes on Heat Stone Usage', 'Heat Stone'], ['Notes on Napping', 'Tiger Pole'], ['Notes on Tiger Nesting Materials', 'Tiger Nesting Materials'], ['Notes on Tiger Play', 'Tough Leather Ball'],
+      ['Simple Notes on Solid Food', 'Tiger Food'], ['Detailed Notes on Solid Food', 'Nutritional Tiger Food'], ['Advanced Notes on Solid Food', 'Infused Tiger Food'], ['Simple Notes on Artificial Tiger Milk', 'Artificial Tiger Milk'], ['Detailed Notes on Artificial Tiger Milk', 'Nutritional Tiger Milk'], ['Advanced Notes on Artificial Tiger Milk', 'Infused Tiger Milk']]
+      .map(([note, item]) => [note, { in: [[item, 1]], src: `${item} craft edilip Tiger Den'e bırakılır (tarif: Cymbel)` }])),
+    "Recipe: Hunter's Kit": { end: 'quest', src: "Koleksiyon açıkken Snowden Drifts'te Bagred the Hunter öğretir" },
+    // --- Aurora: the Druid Stone chain (16 Druid Runestones, one a day)
+    "Wardbough's Runestone": { in: [["Element of the Wardbough", 1], ["Druid Runestone", 1]], src: "Druid Runestone + element birleştirilir" },
+    "Arboreal Runestone": { in: [["Element of the Arbor", 1], ["Druid Runestone", 1]], src: "Druid Runestone + element birleştirilir" },
+    "Oakheart's Runestone": { in: [["Element of the Oakhearts", 1], ["Druid Runestone", 1]], src: "Druid Runestone + element birleştirilir" },
+    "Saurian Runestone": { in: [["Element of the Saurians", 1], ["Druid Runestone", 1]], src: "Druid Runestone + element birleştirilir" },
+    "Imperial Runestone": { in: [["Element of the Empire", 1], ["Druid Runestone", 1]], src: "Druid Runestone + element birleştirilir" },
+    "Webby Runestone": { in: [["Element of Webby", 1], ["Druid Runestone", 1]], src: "Druid Runestone + element birleştirilir" },
+    "Wurm Runestone": { in: [["Element of the Wurm", 1], ["Druid Runestone", 1]], src: "Druid Runestone + element birleştirilir" },
+    "Arcanum Runestone": { in: [["Element of Arcanum", 1], ["Druid Runestone", 1]], src: "Druid Runestone + element birleştirilir" },
+    "A Flower for Kodama": { in: [["Fire Orchid Blossom", 1]], src: "Savage Rise'da 1 Fire Orchid Blossom ver (Draconis Mons)" },
+    "A Flower for Liriodendron": { in: [["Fire Orchid Blossom", 1]], src: "Savage Rise'da 1 Fire Orchid Blossom ver (Draconis Mons)" },
+    "A Flower for Broadleaf": { in: [["Fire Orchid Blossom", 1]], src: "Savage Rise'da 1 Fire Orchid Blossom ver (Draconis Mons)" },
+    "A Flower for Rosewood": { in: [["Fire Orchid Blossom", 1]], src: "Savage Rise'da 1 Fire Orchid Blossom ver (Draconis Mons)" },
+    "A Bouquet for Kodama": { in: [["Fire Orchid Blossom", 3]], src: "3 Fire Orchid Blossom ver (Draconis Mons)" },
+    "A Bouquet for Liriodendron": { in: [["Fire Orchid Blossom", 3]], src: "3 Fire Orchid Blossom ver (Draconis Mons)" },
+    "A Bouquet for Broadleaf": { in: [["Fire Orchid Blossom", 3]], src: "3 Fire Orchid Blossom ver (Draconis Mons)" },
+    "A Bouquet for Rosewood": { in: [["Fire Orchid Blossom", 3]], src: "3 Fire Orchid Blossom ver (Draconis Mons)" },
+    81084: { in: [["Fire Orchid Blossom", 5], ["Charged Lodestone", 1]], src: "5 Fire Orchid Blossom + 1 lodestone ver (Draconis Mons)" },
+    81048: { in: [["Fire Orchid Blossom", 5], ["Glacial Lodestone", 1]], src: "5 Fire Orchid Blossom + 1 lodestone ver (Draconis Mons)" },
+    81021: { in: [["Fire Orchid Blossom", 5], ["Onyx Lodestone", 1]], src: "5 Fire Orchid Blossom + 1 lodestone ver (Draconis Mons)" },
+    81125: { in: [["Fire Orchid Blossom", 5], ["Molten Lodestone", 1]], src: "5 Fire Orchid Blossom + 1 lodestone ver (Draconis Mons)" },
+    81149: { in: [['Fire Orchid Seed', 1]], src: "Kodama'nın yanındaki verimli toprağa 1 Fire Orchid Seed ek (Draconis Mons)" },
+    81073: { in: [['Druid Runestone', 1]], src: "Druid Runestone'u Kodama'ya götür (Draconis Mons)" },
+    'Shiny Rock': { in: [['Skritt Worker Contract', 1]], src: "Ember Bay'de Skritt Stash'te Skritt Worker Contract kullan; birkaç deneme sürebilir" },
+    // --- Vision
+    "Memorial for a Soldier": { in: [["Orichalcum Ingot", 20]], src: "Sun's Refuge'de Amira'dan 20 malzemeyle Awakened Memorial al, anıta götür (Jahai Bluffs)" },
+    "Memorial for a Laborer": { in: [["Cured Hardened Leather Square", 20]], src: "Sun's Refuge'de Amira'dan 20 malzemeyle Awakened Memorial al, anıta götür (Jahai Bluffs)" },
+    "Memorial for a Friend": { in: [["Bolt of Gossamer", 20]], src: "Sun's Refuge'de Amira'dan 20 malzemeyle Awakened Memorial al, anıta götür (Jahai Bluffs)" },
+    "Memorial for a Peacemaker": { in: [["Ancient Wood Plank", 20]], src: "Sun's Refuge'de Amira'dan 20 malzemeyle Awakened Memorial al, anıta götür (Jahai Bluffs)" },
+    "Memorial for a Wanderer": { in: [["Orichalcum Ingot", 20]], src: "Sun's Refuge'de Amira'dan 20 malzemeyle Awakened Memorial al, anıta götür (Jahai Bluffs)" },
+    "Memorial for a Brother": { in: [["Cured Hardened Leather Square", 20]], src: "Sun's Refuge'de Amira'dan 20 malzemeyle Awakened Memorial al, anıta götür (Jahai Bluffs)" },
+    "Memorial for a Wife and Son": { in: [["Bolt of Gossamer", 20]], src: "Sun's Refuge'de Amira'dan 20 malzemeyle Awakened Memorial al, anıta götür (Jahai Bluffs)" },
+    'Kralkatite Research': { in: [['Kralkatite Ore', 10]], src: "10 Kralkatite Ore çantadayken Yasna ile konuş" },
+    'Branded Residue Research': { in: [['Branded Residue', 10]], src: "10 Branded Residue çantadayken Yasna ile konuş (PoF'ta Branded yaratıklardan düşer)" },
+    'Powdered Gemstone Research': { in: [['Powdered Rose Quartz', 10]], src: "10 Powdered Rose Quartz çantadayken Yasna ile konuş" },
+    '"Hope for Tomorrow"': { in: [['Pocketed Olmakhan Bandolier', 1]], src: "Atholma'da Efi'ye 1 Pocketed Olmakhan Bandolier ver (tüketilir)" },
+    87225: { in: [['ach:4112', 1]], src: 'Lasting Bonds: What Comes Next koleksiyonunun ödülü' },
+    // --- Ad Infinitum
+    "Ascalonian Fractal Field Research Paper": { in: [["Fractal Journal", 1]], src: "Urban Battleground fractal'ının sonundaki araştırmacıya 1 Fractal Journal ver" },
+    "Molten Alliance Fractal Field Research Paper": { in: [["Fractal Journal", 1]], src: "Molten Boss fractal'ının sonundaki araştırmacıya 1 Fractal Journal ver" },
+    "Thaumanova Fractal Field Research Paper": { in: [["Fractal Journal", 1]], src: "Thaumanova Reactor fractal'ının sonundaki araştırmacıya 1 Fractal Journal ver" },
+    "Aetherblade Fractal Field Research Paper": { in: [["Fractal Journal", 1]], src: "Captain Mai Trin fractal'ının sonundaki araştırmacıya 1 Fractal Journal ver" },
+    'Fractal Journal': { in: [['Fractal Research Page', 28]], src: '28 Fractal Research Page çift tıklanınca birleşir' },
+    'Fractal Research Page': { end: 'reward', tg: true, src: "Günlük önerilen fractal'lar (T3+: günde 3), haftalık Fractal Fighter's Cache ve challenge mode'lar" },
+    "Unstable Magically Charged Infusion Sample": { in: [["+4 Agony Infusion", 1]], src: "+4 Agony Infusion çantadayken Swampland fractal'ındaki Mist Geyser'a dokun (tüketilir)" },
+    "Weak Magically Charged Infusion Sample": { in: [["+6 Agony Infusion", 1]], src: "+6 Agony Infusion çantadayken Molten Furnace fractal'ındaki Mist Geyser'a dokun (tüketilir)" },
+    "Magically Charged Infusion Sample": { in: [["+8 Agony Infusion", 1]], src: "+8 Agony Infusion çantadayken Snowblind fractal'ındaki Mist Geyser'a dokun (tüketilir)" },
+    "Explosive Magically Charged Infusion Sample": { in: [["+10 Agony Infusion", 1]], src: "+10 Agony Infusion çantadayken Cliffside fractal'ındaki Mist Geyser'a dokun (tüketilir)" },
+    // --- Obsidian
+    "Lifeblood of Ignaxious": { end: "event", src: "Boss event, bir kez: Defeat Ignaxious (Heitor's Gate, Inner Nayos)" },
+    "Lifeblood of Galene the Seething": { end: "event", src: "Boss event, bir kez: Defeat Galene the Seething (Droknar's Light, Skywatch Archipelago)" },
+    "Lifeblood of Nourys, Eyes of the Abyss": { end: "event", src: "Boss event, bir kez: Defeat Nourys (The World Spire, Amnytas meta)" },
+    "Lifeblood of Pherus the Subjugator": { end: "event", src: "Boss event, bir kez: Defeat Pherus the Subjugator (Nyedra, Inner Nayos)" },
+    "Lifeblood of Knaebelag the Terror": { end: "event", src: "Boss event, bir kez: The Fangs That Gnash metası (Nyedra Surrounds, Inner Nayos)" },
+    "Lifeblood of Myros the Spiteful": { end: "event", src: "Boss event, bir kez: Kryptis devriye liderleri (The Bleeding Wastes, Inner Nayos)" },
+    // --- Gen 2 precursor collections: deliveries the collection text does not mention
+    'Basic Axe Requisition': { in: [['Basic Mithril Axe', 250]], src: "Master Weaponsmith'e 250 Basic Mithril Axe ver (tarifi o öğretir)" },
+    'Basic Pistol Requisition': { in: [['Basic Mithril Pistol', 250]], src: "Master Huntsman'a 250 Basic Mithril Pistol ver (tarifi o öğretir)" },
+    'Basic Staff Requisition': { in: [['Basic Elder Staff', 250]], src: "Master Artificer'a 250 Basic Elder Staff ver (tarifi o öğretir)" },
+    'Basic Short-Bow Requisition': { in: [['Basic Elder Short Bow', 175]], src: "Master Huntsman'a 175 Basic Elder Short Bow ver (tarifi o öğretir)" },
+    'Elder Short Bow Stave Requisition': { in: [['Elder Short-Bow Stave', 175]], src: "Master Huntsman'a 175 Elder Short-Bow Stave ver" },
+    'Thick Short Bow String Requisition': { in: [['Thick String', 150]], src: "Master Huntsman'a 150 Thick String ver" },
+    'Combine Raven and Spirit': { in: [['Vision Crystal', 1]], src: "Primed Raven, Tamed Spirit ve 1 Vision Crystal ile Raven Shaman's Power Source (Snowden Drifts)" },
+    'Memories of the Mother': { in: [['Lesser Vision Crystal', 1]], src: "Halkor Meadows yakınında 1 Lesser Vision Crystal kullan" },
+    'Memories of the Father': { in: [['Lesser Vision Crystal', 1]], src: "Tribulation Caverns sonunda 1 Lesser Vision Crystal kullan" },
+    'Vigil Cat Sitter': { in: [['Slab of Poultry Meat', 2]], src: "Mount Maelstrom'da Elena's Kitties'e 2 Slab of Poultry Meat ver" },
+    'Pact Cat Sitter': { in: [['Slab of Poultry Meat', 3]], src: "Caer Aval'daki üç kediye 3 Slab of Poultry Meat ver" },
+    'Royal Cat Sitter': { in: [['Slab of Poultry Meat', 1]], src: "Queen's Throne Room'da Shadow'a 1 Slab of Poultry Meat ver" },
+    'Feed Clams to Your Raven Chick': { in: [['Clam', 1]], src: "Raven Chick'e 1 Clam ver" },
+    'Feed Fish Steak to Your Raven Chick': { in: [['Fish Steak', 1]], src: "Raven Chick'e 1 Fish Steak ver" },
+    'Feed Passion to Your Raven Chick': { in: [['Passion Fruit', 1]], src: "Raven Chick'e 1 Passion Fruit ver" },
+    'Feed Prickly Pear to Your Raven Chick': { in: [['Prickly Pear', 1]], src: "Raven Chick'e 1 Prickly Pear ver" },
+    23916: { in: [['Karma', 420]], src: "Seraph Watchman Morina (Gnashar's Hills, Brisban Wildlands)" },
+    'Brick of Clay': { in: [['Geode', 6]], src: 'Dry Top satıcıları: 4-12 Geode (harita seviyesine göre)' },
+    'Glass of Buttermilk': { end: 'drop', src: 'Yemek malzemesi torbaları; wiki: Glass of Buttermilk' },
+    // one book each: the collection and its sub-collection show the same hand-in as two entries
+    78310: { end: 'quest', src: "Bagred'e götürülen aynı kitap (Hunter's Journal)" }, 78152: { in: [['Crude Leather Book', 1]], src: "Crude Leather Book'u Bagred the Hunter'a götür (Snowden Drifts)" },
+    78120: { end: 'quest', src: "Cymbel'a götürülen aynı kitap (Naturalist's Journal)" }, 78290: { in: [['Crude Leather Book', 1]], src: "Crude Leather Book'u Cymbel'a götür (Fields of Ruin)" },
+    78267: { end: 'quest', src: "Cymbel'a götürülen aynı kitap (Baby Book)" }, 78657: { in: [['Crude Leather Book', 1]], src: "Tiger Den Map'ten sonra Crude Leather Book'u Cymbel'a götür" },
+    78707: { end: 'quest', src: "Cymbel'a götürülen aynı kitap (Tiger Training Guide)" }, 78127: { in: [['Crude Leather Book', 1]], src: "Baby Book'tan sonra Crude Leather Book'u Cymbel'a götür" },
+    'Hylek Alchemy Chapter 1: Poisons': { end: 'quest', src: "Vial of Potent Hylek Poison ile Atlalli'nin sınavı (Timberline Falls)" },
+    'Hylek Alchemy Chapter 2: Healing Breath': { end: 'quest', src: "Vial of Healing Breath ile Atlalli'nin sınavı (Timberline Falls)" },
+    "Hylek Alchemy Chapter 3: Sun God's Breath": { end: 'quest', src: "Sun God's Breath Flask ile Atlalli'nin sınavı (Timberline Falls)" },
+    'Bloodstone Powder': { end: 'drop', src: 'Salvation Pass (Forsaken Thicket)' }, 'Powdered Aurillium': { end: 'drop', src: "Tarir'in tepesi (Auric Basin)" },
+    'Mushroom Emperor Gills': { end: 'drop', src: 'Mushroom Emperor (Tangled Depths)' }, 'Ectoplasmic Residue': { end: 'drop', src: 'Spirit Vale ve hayalet yaratıklar; 10 tanesi birleşir' },
+    "Cymbel's Baby Book Notes": { end: 'quest', src: 'Baby Book koleksiyonu açıkken Cymbel verir' }, 'Recipe: Crude Leather Book': { end: 'quest', src: "The Hunt koleksiyonu açıkken Bagred the Hunter öğretir" },
+    'Supporter of the Gods': { in: [['Orrian Pearl', 200], ['Karma', 315000]], src: "Siren's Landing: bir tanrı reliquary'sinin satıcısından (Queen Yasamin, King Reza ...) bir Relic sırtı al" },
+    'Prototype Fractal Capacitor': { in: [['Fractal Relic', 1350], ['Coin', 2112]], src: "BUY-4373 (Mistlock Observatory)" },
+    'Dragon Hatchling Doll': { end: 'quest', src: 'Beş bebek parçası (bu koleksiyonun diğer maddeleri) çantadayken çift tıklanır' },
+    'Commission': { end: 'quest', src: "Sun's Refuge'de Amira ile konuş" },
+    'Jade Maw Fang': { end: 'quest', src: "Silverwastes'te Vinewrath'ten Vinewrath Tendril al, Solid Ocean fractal'ındaki Frozen Jade Researcher'a ver" },
+    'Recipe: Dragonsblood Dagger': { end: 'quest', src: "Dragonsblood Weapon Recipe Book'un içinden çıkar (ağaçta ayrı sayılır)" },
     // --- homestead refinement, at the rate before any efficiency upgrade
     'Refined Homestead Metal': { vendor: /Metal Forge/, cost: /^Mithril Ore$/, src: 'Homestead Metal Forge: 4 Mithril Ore (verimlilik yükseltmesi yokken; başka madenler de olur). Haftada en fazla 200, yükseltmeyle artar' },
     'Refined Homestead Wood': { vendor: /Lumber Mill/, cost: /^Elder Wood Log$/, src: 'Homestead Lumber Mill: 4 Elder Wood Log (verimlilik yükseltmesi yokken; başka odunlar da olur). Haftada en fazla 200, yükseltmeyle artar' },
@@ -87,6 +206,9 @@ module.exports = {
   patterns: [
     [/^Ascended Glorious Hero's /, { in: [['PvP Tournament Voucher', 10]], src: "Glorious Victor's Armor Box: Lambdin the Latish (Heart of the Mists). Voucher sadece aylık otomatik turnuvada ilk 4'e verilir" }],
     [/ Tribute to /, { vendor: /^Natto/, src: 'Natto (Bloodstone Fen): Unbound Magic. Aynı miktar Volatile Magic, Trade Contract ya da HoT harita parasıyla da alınır' }],
+    [/ (Heavy (Corsair|Dragonscale|Glacial|Houndskin|Mursaat)|Bloodstone Crown)/, { end: 'reward', src: "Bölüm mastery'sinin ödül kutusu ya da tekrarlanabilir LS3/LS4 reward track'i, hikaye şartı yok (Mastery kartı)" }],
+    [/ Rift Hunter Heavy/, { end: 'reward', src: 'SotO hikayesi (Rift Hunter kutuları) ya da SotO reward track' }],
+    [/ Vision of Enemies: /, { in: [[91024, 1]], src: 'Memory Essence Encapsulator elindeyken boss\'u yen' }],
     [/ Tenebral Ward Medium /, { vendor: /^Alliance Field Quartermaster/, cost: /Token/, src: 'Alliance Field Quartermaster (Leyspring Hollows). Token yoksa tam fiyat: 100-250 altın + 2 kat karma + 150-250 Shadowstone Research Data' }],
     [/ Recipe: Grandmaster .*'s Mark$/, { vendor: /Skirmish Supervisor/, src: 'Skirmish Supervisor (WvW); PvP League Vendor (10 ticket) ve BLING-9009 (10 Pristine Fractal Relic) da satar' }],
   ],
@@ -97,7 +219,18 @@ module.exports = {
   // achievement -> achievements that come before it or are one of its pieces
   after: { 2354: [2450], 2556: [2354], 2250: [2556], 2447: [2571], 2433: [2447], 2268: [2433], 2288: [2528], 2336: [2288], 2550: [2336],
     2990: [2920], 2921: [2990], 2951: [2921, 2946], 2974: [2951, 2913, 2933, 2943], 3012: [2646] },
+  // skins no single item unlocks: they come from the episode mastery's box, which is in the tree as an achievement
+  masterySkins: [6856, 7102, 8032],
   needAch: { envoy: 3012 },
+  tiers: TIERS,
+  // costs the wiki only mentions in a note; added to whatever the item resolves to
+  extra: {
+    'Vision of Equipment: Astral Weapons': { in: [[85804, 6], ['Astral weapon recipes', 1]], src: "6 farklı Astral ya da Stellar silah craft et (fiyat örnek olarak dagger ile); sonra Yasna'dan al" },
+    'Vision of Equipment: Dragonsblood Weapons': { in: [[89774, 6], ['Dragonsblood Weapon Recipe Book', 1]], src: "6 FARKLI türde Dragonsblood silah craft et (fiyat örnek olarak dagger ile; tarifler Hilina'nın kitabından); sonra Forge Master Hilina'dan al" },
+    'Vision of Equipment: Dragon Champion Armor': { in: [['Mist Shard armor (heavy, 6 parça)', 1]], src: "Bir ağırlıkta Tier 1 Mist Shard seti; sonra Traveling Elonian Trader'dan al" },
+    'Vision of Equipment: Elegy Armor': { in: [['ach:4376', 1]], src: "The Convergence of Sorrow I: Elegy bitince Amira'dan al" },
+    'Vision of Equipment: Olmakhan Bandolier': { in: [[87225, 1]], src: "Reinforced Olmakhan Bandolier'ı edin (Trance Stone'dan sonra yapılırsa kendiliğinden gelir)" },
+  },
   achSrc: {
     2646: "The Lost Art of Armor Crafting'i oku (HoT raid'lerinden düşer), sonra koleksiyon", 3012: "Envoy Armor I bitince açılır; ödülü seçilen bir ağırlığın 6 Refined Envoy parçası",
     5790: 'LS2, LS3, LS4 ve Icebrood Saga "Return to ..." meta achievement\'ları',

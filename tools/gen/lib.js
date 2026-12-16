@@ -2,7 +2,7 @@
 // Each generator owns one block in index.html between "// <gen:NAME>" and "// </gen:NAME>" and rewrites only that block.
 // "--check" compares instead of writing and exits 1 when the block would change.
 // The GW2 Wiki refuses requests from GitHub's servers, so only the API-only generator (skins) runs in the weekly Action;
-// the wiki-based ones (collections, vendorreqs, mastery, achinfo) are run locally.
+// the wiki-based ones (legendaries, vendorreqs, mastery, achinfo) are run locally.
 const fs = require('fs');
 const path = require('path');
 const INDEX = path.join(__dirname, '..', '..', 'index.html');
@@ -12,12 +12,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function readIndex() { return fs.readFileSync(INDEX, 'utf8'); }
 // What a generated block holds when a generator must not see its own previous output
 const EMPTY = {
-  collections: 'const COLLECTIONS = { parts: {}, bits: {} };',
   vendorreqs: 'const VENDOR_REQS = {};',
   mastery: 'const MASTERY_OBJECTIVES = {};',
   skins: 'const PART_SKINS = {};',
   achinfo: 'const ACH_INFO = {};',
-  legendaries: 'const LEGENDARIES = { parts: {}, sets: {}, sheets: {} };',
+  legendaries: 'const LEGENDARIES = { parts: {}, sets: {}, bits: {}, sheets: {} };',
 };
 // DATA as the page sees it (with the generated blocks applied); without: block names to load empty
 function loadData({ without = [], ret = 'DATA' } = {}) {

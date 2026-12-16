@@ -8,7 +8,7 @@ const { loadData, api, apiIds, wikiPages, wikiAsk, writeBlock, saveCache } = req
 const RULES = require('./legendaries.rules');
 const REPORT = process.argv.includes('--report');
 
-const DATA = loadData({ without: ['legendaries', 'collections', 'vendorreqs', 'skins'] });
+const DATA = loadData({ without: ['legendaries', 'vendorreqs', 'skins'] });
 const FEST = /Dragon Bash|Festival|Wintersday|Halloween|Mad King|Lunar|Super Adventure|Four Winds|Black Lion|Commemorative|historical/i;
 const strip = s => s.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').trim();
 const title = n => { n = n.split('|')[0].replace(/#.*$/, '').trim(); return n[0].toUpperCase() + n.slice(1); };
@@ -106,7 +106,7 @@ async function resolveLevel(list) {   // list: [id, title, isRoot]
   for (const n of work) {
     const raw = page(n.title).raw, va = variants(raw).find(v => +v.id === n.id);
     n.rec = wikiRecipes(raw, n.id); n.off = va && va.cost ? [{ vendor: RULES.variantVendor(n.name), where: '', out: 1, cost: costOf(va.cost) }] : offers[n.title];
-    names.push(...n.rec.flatMap(r => [...r.ing.map(x => x[0]), ...(r.sheet ? [r.sheet] : [])]), ...n.off.flatMap(o => o.cost.map(c => c[0])), ...((n.rule || {}).in || []).map(x => x[0]));
+    names.push(...n.rec.flatMap(r => [...r.ing.map(x => x[0]), ...(r.sheet ? [r.sheet] : [])]), ...n.off.flatMap(o => o.cost.map(c => c[0])), ...[...((n.rule || {}).in || []), ...((RULES.extra[n.name] || {}).in || [])].map(x => x[0]).filter(x => typeof x === 'string' && !/^ach:/.test(x)));
   }
   await loadPages(names); await loadItems([...new Set(names)].flatMap(idsOf));
   const leaf = [];
@@ -114,7 +114,10 @@ async function resolveLevel(list) {   // list: [id, title, isRoot]
   // also for what a vendor sells or an achievement gives: the same item may be a map completion or event reward
   const check = work.filter(n => !leaf.includes(n) && !n.rule && (n.how === 'vendor' || n.how === 'ach'));
   await loadLeafFacts([...leaf, ...check].map(n => n.title));
+  for (const n of leaf) { n.made = soft.has(n.id) ? madeOf(page(n.title).raw) : []; }
+  await loadPages(leaf.flatMap(n => n.made.map(x => x[0]))); await loadItems(leaf.flatMap(n => n.made.flatMap(x => idsOf(x[0]))));
   for (const n of leaf) chooseLeaf(n);
+  for (const n of work) if (RULES.extra[n.name]) { n.kids = (n.kids || []).concat(RULES.extra[n.name].in.map(x => typeof x[0] === 'number' || /^ach:/.test(x[0]) ? x : toNode(x))); n.part.src = RULES.extra[n.name].src + (n.part.src ? ' · ' + n.part.src : ''); delete n.part.end; delete n.part.auto; }
   for (const n of check) {
     const w = [...new Set(rewardedBy[n.title].map(x => x[0]))], g = giveAch[n.title].map(x => +x[1]).filter(i => ach[i] && n.how === 'vendor');
     if (w.length || g.length) ask(n, `also a reward, decide with a rule: ${n.name}: chosen ${n.how} (${n.part.src.slice(0, 90)} ${n.off.slice(0, 1).map(o => o.cost.map(c => c[1] + ' ' + c[0]).join(' + '))}) | rewarded by ${w.slice(0, 5).join(', ')}${w.length > 5 ? ' +' + (w.length - 5) : ''} | achievements ${g.map(i => i + ' ' + ach[i].name).slice(0, 4).join(', ')}`);
@@ -124,7 +127,7 @@ async function resolveLevel(list) {   // list: [id, title, isRoot]
 const bits = {}, hint = {};   // hint: what the collection says about the piece
 async function loadBits(ids) {
   const todo = ids.filter(a => !bits[a]); for (const a of todo) bits[a] = [];
-  const B = todo.filter(a => !Object.values(DATA.parts).some(p => p.ach === a)).flatMap(a => (ach[a].bits || []).map((b, i) => ({ a, i, b })));
+  const B = todo.flatMap(a => (ach[a].bits || []).map((b, i) => ({ a, i, b })));
   const skins = Object.fromEntries((await apiIds('/v2/skins', [...new Set(B.filter(x => x.b.type === 'Skin').map(x => x.b.id))])).map(x => [x.id, x.name]));
   const minis = Object.fromEntries((await apiIds('/v2/minis', [...new Set(B.filter(x => x.b.type === 'Minipet').map(x => x.b.id))])).map(x => [x.id, x.item_id]));
   const itemOf = {}; for (const [s, p] of await wikiAsk('Has skin', [...new Set(Object.values(skins).flatMap(n => [n + ' (skin)', n]))], ['Has skin', 'Has game id'])) for (const x of p['Has skin'] || []) { const id = (p['Has game id'] || [])[0]; if (id && !s.includes('#')) (itemOf[x.fulltext.replace(/ \(skin\)$/, '')] = itemOf[x.fulltext.replace(/ \(skin\)$/, '')] || []).push([+id, s]); }
@@ -149,7 +152,7 @@ function choose(n) {
   if (R) {
     if (R.tg) n.part.tg = true; if (R.free) n.part.free = R.free; if (R.alt) n.part.alt = R.alt; if (R.skins) n.part.skins = true;   // its ingredients are skins to unlock (tools/gen/skins.js)
     if (R.end) { n.part.end = R.end; n.part.src = R.src; return true; }
-    if (R.in) { n.kids = R.in.map(x => /^ach:/.test(x[0]) ? x : toNode(x)); n.part.src = R.src; if (R.out) n.part.out = R.out; return true; }
+    if (R.in) { n.kids = R.in.map(x => typeof x[0] === 'number' || /^ach:/.test(x[0]) ? x : toNode(x)); n.part.src = R.src; if (R.out) n.part.out = R.out; return true; }
     if (R.vendor) { const fit = n.off.filter(o => R.vendor.test(o.vendor) && (!R.cost || o.cost.some(c => R.cost.test(c[0])))), o = fit.find(o => !o.req) || fit[0]; if (!o) { problems.push(`rule for ${n.name}: no such offer (${n.off.map(o => o.vendor).slice(0, 6).join(', ')})`); return true; } useOffer(n, o); if (R.src) n.part.src = R.src; return true; }
     if (R.ach) return useAch(n, R.ach);
     if (R.forge != null) { const f = n.rec.filter(r => r.forge && (!R.forge || r.ing.some(x => R.forge.test(x[0])))); if (!f.length) { problems.push(`rule for ${n.name}: no such forge recipe`); return true; } useRecipe(n, f[0], 'Mystic Forge' + (R.src ? ' · ' + R.src : '')); return true; }
@@ -163,6 +166,11 @@ function choose(n) {
   if (n.off.length) { const l = new Set(n.off.map(o => JSON.stringify(o.cost.map(toNode).sort()) + o.out)); if (l.size > 1) ask(n, `several prices, pick one with a rule: ${n.name}: ${[...new Set(n.off.map(o => o.vendor + ': ' + (o.out > 1 ? o.out + 'x = ' : '') + o.cost.map(c => c[1] + ' ' + c[0]).join(' + ')))].slice(0, 8).join('  |  ')}`); return useOffer(n, n.off[0]); }
   return false;
 }
+function madeOf(raw) {
+  const a = (raw || '').match(/==\s*Acquisition\s*==([\s\S]*?)(?=\n==[^=]|$)/i), t = a ? a[1] : '';
+  if (!/combin|following (?:items|star charts)|trade the following|^\W*trade \d|components and take them|Created by/i.test(t)) return [];
+  return [...t.matchAll(/\{\{item icon\|([^|}]+)[^}]*\}\}(?:\s*\((\d+)\))?/gi)].map(m => [m[1].trim(), +(m[2] || (t.slice(0, m.index).match(/\b(\d+)\s*$/) || [])[1] || 1)]);
+}
 function chooseLeaf(n) {
   const g = giveAch[n.title].map(x => +x[1]).filter(i => ach[i]), s = salvagedFrom[n.title], b = inBox[n.title], w = [...new Set(rewardedBy[n.title].map(x => x[0]))];
   const maps = w.filter(x => x !== 'Map completion');
@@ -171,7 +179,9 @@ function chooseLeaf(n) {
   if (s.length === 1) { n.kids = [toNode([s[0][0], 1])]; n.part.src = `${s[0][0]} salvage edilince çıkar`; return; }
   for (const [box] of b) for (const i of idsOf(box)) { const a = rewardAch(i); if (a) return useAch(n, a, box); }
   if (w.length) { n.part.end = 'reward'; n.part.src = `Ödül: ${maps.slice(0, 4).join(', ')}`; return; }
-  if (soft.has(n.id)) { n.part.end = 'drop'; n.part.src = (hint[n.id] || desc(items[n.id])).slice(0, 220) || `Kaynak: wiki (${n.title})`; return; }
+  if (n.made.length) { n.how = 'made'; n.kids = n.made.map(toNode); n.part.src = (hint[n.id] || 'Parçaları birleştirilir').slice(0, 220); return; }
+  if (soft.has(n.id)) { n.part.end = 'drop'; n.part.auto = true;   // nothing found: the source is only the collection's hint (tools/completeness.js lists them)
+    n.part.src = (hint[n.id] || desc(items[n.id])).slice(0, 220) || `Kaynak: wiki (${n.title})`; return; }
   problems.push(`no source: ${n.id} ${n.name} [${items[n.id].type}] ${desc(items[n.id]).slice(0, 160)} | boxes: ${b.map(x => x[0]).slice(0, 5).join(', ')}`);
 }
 
@@ -189,6 +199,7 @@ function chooseLeaf(n) {
   await loadPages(missing); await loadItems(missing.flatMap(idsOf));
   for (const n of missing) { const [k] = toNode([n, 1]); if (typeof k !== 'number') { if (!k.startsWith('cur:')) problems.push('DATA.parts mentions an unknown name: ' + n); } else level.push([k, n, false]); }
   const achUsed = new Set(), seen = new Set(level.map(x => x[0]));
+  const handAch = Object.entries(DATA.parts).filter(([, p]) => p.ach && ach[p.ach] && !/\(achievement\)$/.test(p.name || ''));   // their collection pieces are resolved here as well
   const sheets = {}, handSheet = {};
   // recipe sheets of the hand-written parts (learned once; the page reads the account's recipes)
   {
@@ -203,14 +214,15 @@ function chooseLeaf(n) {
     const push = (k, t, isSoft) => { if (typeof k === 'number' && !seen.has(k)) { seen.add(k); if (isSoft) soft.add(k); next.push([k, t || null, false]); } };
     for (const [id] of level) {
       const n = node[id]; if (n.hand || !n.kids) continue;
-      const src = new Map(); for (const r of n.rec || []) for (const x of r.ing) src.set(toNode(x)[0], x[0]); for (const o of n.off || []) for (const x of o.cost) src.set(toNode(x)[0], x[0]); for (const x of (n.rule || {}).in || []) src.set(toNode(x)[0], x[0]);
+      const src = new Map(); for (const r of n.rec || []) for (const x of r.ing) src.set(toNode(x)[0], x[0]); for (const o of n.off || []) for (const x of o.cost) src.set(toNode(x)[0], x[0]); for (const x of [...((n.rule || {}).in || []), ...((RULES.extra[n.name] || {}).in || []), ...(n.made || [])]) if (typeof x[0] === 'string' && !/^ach:/.test(x[0])) src.set(toNode(x)[0], x[0]);
       for (const [k] of n.kids) { if (String(k).startsWith('?')) ask(n, `unknown ingredient of ${n.name}: ${k.slice(1)}`); if (String(k).startsWith('ach:')) achUsed.add(+k.slice(4)); push(k, src.get(k), soft.has(id)); }
       if (n.sheet && n.rid) { await loadPages([n.sheet]); await loadItems(idsOf(n.sheet)); const [k] = toNode([n.sheet, 1]); if (typeof k === 'number') { sheets[k] = sheets[k] || []; sheets[k].push(n.rid); n.sheetId = k; push(k, n.sheet, soft.has(id)); } else (n.note = n.note || []).push('sheet page without id: ' + n.sheet); }
     }
     // what opens an achievement (a book from a vendor); an item that the same tree crafts anyway is not a cost
     for (const a of Object.values(RULES.needAch)) achUsed.add(a);
     for (const a of achUsed) { for (const b of RULES.after[a] || []) achUsed.add(b); if (unlock[a]) push(unlock[a], RULES.unlock[a]); }
-    await loadBits([...achUsed]); for (const a of achUsed) for (const [i, , t] of bits[a]) push(i, t, true);
+    const withBits = [...new Set([...achUsed, ...handAch.map(([, p]) => p.ach)])];
+    await loadBits(withBits); for (const a of withBits) for (const [i, , t] of bits[a]) push(i, t, true);
     console.log(`level ${depth}: ${level.length} items`); level = next;
   }
 
@@ -223,10 +235,11 @@ function chooseLeaf(n) {
     if (n.key) continue; const it = items[n.id]; let k = n.name;
     if ((RULES.items[n.id] || {}).key) k = RULES.items[n.id].key;
     if (used.has(k)) k = `${n.name} (${lc(it ? it.rarity : 'item')})`;
+    for (let i = 2; used.has(k) && soft.has(n.id); i++) k = `${n.name} (${i})`;   // several collection pieces with one name
     if (used.has(k)) problems.push(`two items would be called ${k} (${n.id})`); used.set(k, n.id); n.key = k;
   }
   const achKey = {};
-  for (const a of achUsed) { const hand = Object.entries(DATA.parts).find(([, p]) => p.ach === a); let k = hand ? hand[0] : ach[a].name; if (!hand && used.has(k)) k += ' (achievement)'; achKey[a] = k; }
+  for (const a of new Set([...achUsed])) { const hand = Object.entries(DATA.parts).find(([, p]) => p.ach === a); let k = hand ? hand[0] : ach[a].name; if (!hand && used.has(k)) k += ' (achievement)'; achKey[a] = k; }
   const parts = {}, curPart = {};
   const ref = ([k, q]) => {
     if (typeof k === 'number') return [keyOf(k), q];
@@ -249,6 +262,13 @@ function chooseLeaf(n) {
   for (const [n, id] of Object.entries(curPart)) parts[n] = { cur: id, src: RULES.curSrc[n] || strip(cur[id].description || 'Cüzdan') };
   for (const n of Object.keys(RULES.curSrc)) if (!parts[n] && REPORT) console.log('note: curSrc not used', n);
 
+  // --- collection pieces of the hand-written achievements
+  const handBits = {};
+  for (const [name, p] of handAch) {
+    const A = ach[p.ach], extra = new Set((p.bitsExtra || []).map(b => b[2])), l = bits[p.ach].filter(([i]) => node[i]).map(([i, k]) => [keyOf(i), 1, k]); if (l.length) handBits[name] = l;
+    const have = new Set(l.map(b => b[2])), gone = (A.bits || []).map((b, i) => [b, i]).filter(([b, i]) => b.type !== 'Text' && !have.has(i) && !extra.has(i) && !(b.type === 'Skin' && RULES.masterySkins.includes(b.id))); if (gone.length) problems.push(`${A.name}: pieces without an item: ${gone.map(([b, i]) => `${i} ${b.type} ${b.id}`).join(', ')}`);
+  }
+
   // --- sets
   const sets = {};
   for (const s of RULES.sets) {
@@ -256,6 +276,19 @@ function chooseLeaf(n) {
     list.sort((a, b) => a.order - b.order);
     sets[s.set] = list.map(x => ({ key: x.key, name: x.name, ...(x.sec ? { sec: x.sec } : {}), root: handId[x.it.id] || node[x.it.id].key, ...(max[x.it.id] > 1 ? { max: max[x.it.id] } : {}) }));
     if (new Set(sets[s.set].map(x => x.key)).size !== list.length) problems.push('duplicate keys in set ' + s.set);
+  }
+  // --- armor tiers: a vendor sells a tier only when the skin of the tier before it is unlocked for that slot
+  for (const t of RULES.tiers) {
+    const skin = (name, o) => { const k = name + ' (skin)'; if (!parts[k]) parts[k] = { once: true, ...o }; return [k, 1]; };
+    for (const x of sets[t.set]) {
+      const leg = node[armory.find(a => node[a.id] && node[a.id].key === x.root).id], asc = node[leg.kids[0][0]], slot = items[leg.id].details.type, name = leg.name, m = t.of.find(o => o.re.test(name)); if (!m) continue;
+      const need = [], prev = m.prev(name), prevLeg = Object.values(node).find(n => n.root && n.name === prev);
+      if (m.paid) { const base = prev.replace("Hero's ", ''); await loadPages([base]); await loadItems(idsOf(base)); const b = toNode([base, 1])[0]; if (typeof b !== 'number' || !items[b].default_skin) { problems.push('no first-tier skin: ' + base); continue; }
+        const first = skin(base, { skin: items[b].default_skin, end: 'reward', src: m.firstSrc });
+        need.push(m.paid === 'first' ? first : skin(prev, { skin: items[prevLeg.id].default_skin, in: [...m.paid(slot), first], src: m.src })); }
+      else need.push(skin(prev, { skin: items[prevLeg.id].default_skin, in: [[node[prevLeg.kids[0][0]].key, 1]], src: m.src }));
+      const p = parts[asc.key]; p.in = (p.in || []).concat(need.filter(x => !(p.in || []).some(y => y[0] === x[0]))); if (m.note) p.src += ' · şart: ' + m.note;
+    }
   }
   saveCache();
   if (REPORT) for (const n of Object.values(node)) if (!n.hand && n.part.src !== 'TP') console.log(`${n.id} ${n.key} | ${n.part.src} | ${(n.part.in || []).map(x => x[1] + ' ' + x[0]).join(' + ') || n.part.end || ''}`);
@@ -272,6 +305,10 @@ ${Object.entries(parts).sort((a, b) => a[0] < b[0] ? -1 : 1).map(line).join(',\n
   },
   sets: {
 ${Object.entries(sets).map(line).join(',\n')}
+  },
+  // elle yazılmış achievement'ların koleksiyon parçaları: [[parça, adet, bit sırası]]
+  bits: {
+${Object.entries(handBits).map(line).join(',\n')}
   },
   // elle yazılmış parçaların tarif kağıtları
   sheets: ${JSON.stringify(hs)}
